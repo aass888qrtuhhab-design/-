@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>مستشفي بيت النعمة</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<style>
+body{font-family:Tahoma;background:#fff0f5;padding:20px;margin:0;}
+header{text-align:center;margin-bottom:30px;}
+.logo{max-height:90px;margin-bottom:10px;}
+h1{color:#d96c9a;}
+.container{max-width:750px;margin:auto;background:white;padding:25px;border-radius:12px;box-shadow:0 0 15px #f1c6d6;}
+.step{font-weight:bold;font-size:18px;margin-top:20px;color:#6a6ab0;}
+.circle{display:inline-block;width:30px;height:30px;border-radius:50%;background:#f7c6d8;text-align:center;line-height:30px;margin-left:8px;font-weight:bold;}
+select{width:100%;padding:12px;margin-top:8px;margin-bottom:15px;border-radius:8px;border:1px solid #ddd;font-size:16px;}
+.card{background:#ffe4ef;padding:12px;margin:10px 0;border-radius:10px;}
+.day{font-weight:bold;color:#b04a7c;}
+.time{margin-top:4px;color:#444;}
+#uploadBox{margin-top:30px;padding:15px;background:#fff3f7;border-radius:10px;display:none;border:1px dashed #d96c9a;text-align:center;}
+#uploadBox input{margin-top:10px;}
+#uploadBtn{display:block;margin:40px auto;background:#d96c9a;color:white;padding:10px 20px;border:none;border-radius:8px;font-size:16px;cursor:pointer;}
+</style>
+</head>
+<body>
+
+<header>
+<img class="logo" src="https://image2url.com/r2/default/images/1772985592251-e3d4cdd4-f99a-4d07-82c7-70d1305b55fd.png">
+<h1>مستشفي بيت النعمة</h1>
+<p>مواعيد الاطباء</p>
+</header>
+
+<div class="container">
+<div class="step"><span class="circle">1</span>اختار التخصص</div>
+<select id="specialty" onchange="updateDoctors()"><option value="">-- اختر التخصص --</option></select>
+
+<div class="step"><span class="circle">2</span>اختار الدكتور</div>
+<select id="doctor" onchange="showSchedule()"><option value="">-- اختر الدكتور --</option></select>
+
+<div class="step"><span class="circle">3</span>المواعيد</div>
+<div id="schedule"></div>
+
+<!-- زرار رفع Excel في آخر الصفحة -->
+<button id="uploadBtn" onclick="askPassword()">رفع ملف الأطباء</button>
+<div id="uploadBox">
+<h3>رفع ملف Excel</h3>
+<p>الأعمدة المطلوبة: name | spec | day | time</p>
+<input type="file" accept=".xlsx,.xls" onchange="importExcel(event)">
+</div>
+</div>
+
+<script>
+let doctors=[];
+
+// تحميل البيانات من LocalStorage أو بيانات افتراضية
+function loadData(){
+    let stored = localStorage.getItem('doctors');
+    if(stored){
+        doctors = JSON.parse(stored);
+    } else {
+        doctors = [
+            {"name":"دكتور أحمد","spec":"باطنة","day":"الأحد","time":"5 مساء"},
+            {"name":"دكتور أحمد","spec":"باطنة","day":"الثلاثاء","time":"6 مساء"},
+            {"name":"دكتور محمد","spec":"أسنان","day":"الاثنين","time":"4 مساء"}
+        ];
+        localStorage.setItem('doctors', JSON.stringify(doctors));
+    }
+    loadSpecialties();
+}
+
+// التخصصات
+function loadSpecialties(){
+    let select = document.getElementById("specialty");
+    select.innerHTML='<option value="">-- اختر التخصص --</option>';
+    let specs = [...new Set(doctors.map(d=>d.spec))];
+    specs.forEach(s=>{
+        let op = document.createElement("option");
+        op.value = s;
+        op.textContent = s;
+        select.appendChild(op);
+    });
+}
+
+// الدكاترة حسب التخصص
+function updateDoctors(){
+    let spec = document.getElementById("specialty").value;
+    let doctorSelect = document.getElementById("doctor");
+    doctorSelect.innerHTML='<option value="">-- اختر الدكتور --</option>';
+    let docs = [...new Set(doctors.filter(d=>d.spec==spec).map(d=>d.name))];
+    docs.forEach(d=>{
+        let op = document.createElement("option");
+        op.value = d;
+        op.textContent = d;
+        doctorSelect.appendChild(op);
+    });
+    document.getElementById("schedule").innerHTML="";
+}
+
+// عرض المواعيد
+function showSchedule(){
+    let doctor = document.getElementById("doctor").value;
+    let box = document.getElementById("schedule");
+    box.innerHTML="";
+    let list = doctors.filter(d=>d.name==doctor);
+    list.forEach(l=>{
+        box.innerHTML+=`<div class="card"><div class="day">${l.day}</div><div class="time">${l.time}</div></div>`;
+    });
+}
+
+// زرار رفع الملف: يطلب كلمة السر
+function askPassword(){
+    let pass = prompt("ادخل كلمة السر لإضافة الأطباء");
+    if(pass==="admin123"){
+        document.getElementById("uploadBox").style.display="block";
+    } else {
+        alert("كلمة السر غير صحيحة!");
+    }
+}
+
+// رفع Excel وتحويله لـ JSON وتحديث LocalStorage مباشرة
+function importExcel(event){
+    let file = event.target.files[0];
+    let reader = new FileReader();
+    reader.onload = function(e){
+        let data = new Uint8Array(e.target.result);
+        let workbook = XLSX.read(data,{type:'array'});
+        let sheet = workbook.Sheets[workbook.SheetNames[0]];
+        let json = XLSX.utils.sheet_to_json(sheet,{defval:""});
+        json = json.map(row=>{
+            return {
+                name:(row.name||row.Name||"").trim(),
+                spec:(row.spec||row.Spec||"").trim(),
+                day:(row.day||row.Day||"").trim(),
+                time:(row.time||row.Time||"").trim()
+            }
+        });
+        doctors=json;
+        localStorage.setItem('doctors', JSON.stringify(doctors));
+        loadSpecialties();
+        alert("تم رفع البيانات والمواعيد ستظهر فورًا!");
+    }
+    reader.readAsArrayBuffer(file);
+}
+
+loadData();
+</script>
+</body>
+</html>
